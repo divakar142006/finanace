@@ -1,0 +1,143 @@
+{
+  "name": "Daily Interest Calculator",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0 * * *"
+            }
+          ]
+        }
+      },
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://qxtsacmcdabbkeanmkfl.supabase.co/rest/v1/loans?status=eq.Active&select=id,outstanding_balance,daily_due",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "sb_publishable_MibtRQGtQZLqfFHy2x18cQ_E9lFIiZJ"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer sb_publishable_MibtRQGtQZLqfFHy2x18cQ_E9lFIiZJ"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Fetch Active Loans",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const newItems = [];\nfor (const item of $input.all()) {\n  const loans = item.json;\n  for (const loan of loans) {\n    newItems.push({\n      json: {\n        id: loan.id,\n        new_balance: parseFloat(loan.outstanding_balance) + parseFloat(loan.daily_due)\n      }\n    });\n  }\n}\nreturn newItems;"
+      },
+      "name": "Calculate New Balances",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ 'https://qxtsacmcdabbkeanmkfl.supabase.co/rest/v1/loans?id=eq.' + $json.id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "sb_publishable_MibtRQGtQZLqfFHy2x18cQ_E9lFIiZJ"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer sb_publishable_MibtRQGtQZLqfFHy2x18cQ_E9lFIiZJ"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "outstanding_balance",
+              "value": "={{ $json.new_balance }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Update Supabase Loans",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        900,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Active Loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Active Loans": {
+      "main": [
+        [
+          {
+            "node": "Calculate New Balances",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate New Balances": {
+      "main": [
+        [
+          {
+            "node": "Update Supabase Loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "6c459f13-7a4c-4c7b-b328-98e6c7ab534e"
+}

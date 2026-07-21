@@ -1,0 +1,159 @@
+{
+  "name": "Daily Payment Reminders",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "name": "Schedule Trigger (8 AM)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://qxtsacmcdabbkeanmkfl.supabase.co/rest/v1/loans?status=eq.Active&select=id,outstanding_balance,principal,borrowers(id,name,email,phone)",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "sb_publishable_MibtRQGtQZLqfFHy2x18cQ_E9lFIiZJ"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer sb_publishable_MibtRQGtQZLqfFHy2x18cQ_E9lFIiZJ"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Fetch Loans & Borrowers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const notifications = [];\nfor (const item of $input.all()) {\n  const loans = item.json;\n  for (const loan of loans) {\n    // Check if they owe interest (outstanding > principal)\n    if (parseFloat(loan.outstanding_balance) > parseFloat(loan.principal)) {\n      const amountDue = (parseFloat(loan.outstanding_balance) - parseFloat(loan.principal)).toFixed(2);\n      const borrower = loan.borrowers;\n      \n      // Generate in-app notification payload\n      notifications.push({\n        json: {\n          borrower_id: borrower.id,\n          message: `Reminder: You have an unpaid interest balance of $${amountDue} due today.`,\n          type: 'alert',\n          read: false,\n          // In a real app, this node would also trigger an SMTP/SendGrid node using borrower.email and borrower.phone\n          _simulated_email: borrower.email,\n          _simulated_phone: borrower.phone\n        }\n      });\n    }\n  }\n}\nreturn notifications;"
+      },
+      "name": "Filter Unpaid & Generate Reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://qxtsacmcdabbkeanmkfl.supabase.co/rest/v1/notifications",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "sb_publishable_MibtRQGtQZLqfFHy2x18cQ_E9lFIiZJ"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer sb_publishable_MibtRQGtQZLqfFHy2x18cQ_E9lFIiZJ"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=representation"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "borrower_id",
+              "value": "={{ $json.borrower_id }}"
+            },
+            {
+              "name": "message",
+              "value": "={{ $json.message }}"
+            },
+            {
+              "name": "type",
+              "value": "={{ $json.type }}"
+            },
+            {
+              "name": "read",
+              "value": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Push Realtime Notifications",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        900,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger (8 AM)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Loans & Borrowers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Loans & Borrowers": {
+      "main": [
+        [
+          {
+            "node": "Filter Unpaid & Generate Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Unpaid & Generate Reminders": {
+      "main": [
+        [
+          {
+            "node": "Push Realtime Notifications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "7d459f13-7a4c-4c7b-b328-98e6c7ab534e"
+}
